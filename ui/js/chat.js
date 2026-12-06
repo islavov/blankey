@@ -221,6 +221,7 @@ export const Spinner = () => html`<span class="spinner" role="status" title=${t(
 const ERRORS = {
   chat_budget: () => t("This month's assistant budget is used up"),
   chat_not_enabled: () => t("The assistant is not enabled for your account"),
+  chat_credit_used: () => t("You have used up the assistant's free use. Write to hello@blankey.io to keep using it."),
   device_offline: () => t("This computer is not connected to Blankey Online. Try again in a moment."),
   unavailable: () => t("The assistant is not available. Check that you are signed in to Blankey Online."),
   lost: () => t("The connection to the assistant was lost. Send the message again."),

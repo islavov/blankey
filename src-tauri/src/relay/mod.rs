@@ -9,6 +9,7 @@ mod chat;
 mod client;
 pub mod discovery;
 mod doc_configs;
+mod email;
 pub mod oauth;
 #[cfg(test)]
 mod tests;
@@ -126,6 +127,8 @@ pub struct Summary {
     pub account: Option<String>,
     /// the case chat is offered to this account
     pub chat: bool,
+    /// the account's sign-up credit for the chat is spent and staff have not turned the chat on
+    pub credit_used: bool,
 }
 
 #[derive(Serialize)]
@@ -205,8 +208,8 @@ pub struct Relay {
     status: watch::Sender<Status>,
     /// the account's UI language from its device profile; None when signed out or the relay names none
     language: watch::Sender<Option<String>>,
-    /// the account has the case chat, from its device profile
-    chat: watch::Sender<bool>,
+    /// from the account's device profile: it has the case chat, and its sign-up credit for the chat is used up
+    chat: watch::Sender<(bool, bool)>,
     /// cases whose chat turn is running here, by uuid: their `case:` grants are answered
     case_turns: Mutex<HashSet<String>>,
     inner: Mutex<Inner>,
@@ -258,7 +261,7 @@ impl Relay {
             callbacks: oauth::Callbacks::default(),
             status: watch::channel(status).0,
             language: watch::channel(language).0,
-            chat: watch::channel(false).0,
+            chat: watch::channel((false, false)).0,
             case_turns: Mutex::new(HashSet::new()),
             inner: Mutex::new(inner),
         }
@@ -296,8 +299,8 @@ impl Relay {
         self.language.send_if_modified(|current| std::mem::replace(current, language.clone()) != language);
     }
 
-    /// Reads the account's UI language and whether it has the case chat from the relay's device profile; a relay
-    /// without one names no language and offers no chat.
+    /// Reads the account's UI language, whether it has the case chat and whether its sign-up credit is used up from
+    /// the relay's device profile; a relay without one names no language and offers no chat.
     pub async fn refresh_profile(&self) {
         if !self.signed_in() {
             return;
@@ -309,17 +312,19 @@ impl Relay {
             lang: Option<String>,
             #[serde(default)]
             chat: bool,
+            #[serde(default)]
+            credit_used: bool,
         }
         let profile = self
             .authorized(move |agent, discovery, token| match discovery.device_profile.as_deref() {
-                None => Ok(Profile { lang: None, chat: false }),
+                None => Ok(Profile { lang: None, chat: false, credit_used: false }),
                 Some(base) => oauth::get_json::<Profile>(agent, &device_url(Some(base), &[], &device)?, token),
             })
             .await;
         match profile {
             Ok(profile) => {
                 self.set_language(profile.lang.filter(|lang| !lang.is_empty()));
-                self.set_chat(profile.chat);
+                self.set_chat(profile.chat, profile.credit_used);
             }
             Err(e) => eprintln!("relay: cannot read the device profile: {}", e.message()),
         }
@@ -402,17 +407,7 @@ impl Relay {
     async fn sign_in(self: &Arc<Self>) -> Result<(), String> {
         self.set_status(State::SigningIn, "Finish signing in in your browser.");
         let endpoints = self.endpoints().await.map_err(Failure::message)?;
-        let port = self.app.config.port;
-        let client = match self.client().filter(|c| c.relay_url == endpoints.url && c.port == port) {
-            Some(client) => client,
-            None => {
-                let (agent, metadata, url) = (self.http.clone(), endpoints.metadata.clone(), endpoints.url.clone());
-                let client = blocking(move || oauth::register(&agent, &metadata, &url, port)).await?;
-                let text = serde_json::to_string(&client).map_err(|e| e.to_string())?;
-                self.app.vault().set_relay_client(Some(&text)).map_err(|e| e.to_string())?;
-                client
-            }
-        };
+        let client = self.oauth_client(&endpoints).await?;
         let pkce = oauth::pkce();
         let state = oauth::random_token();
         let code = self.callbacks.expect(&state);
@@ -426,9 +421,32 @@ impl Relay {
         }
         .await;
         self.callbacks.forget(&state);
-        let code = result?;
+        self.finish_sign_in(&endpoints, client, result?, pkce.verifier).await
+    }
+
+    /// The app's OAuth client on this relay: the stored one when it is for this relay and port, else a new one.
+    async fn oauth_client(&self, endpoints: &Endpoints) -> Result<Client, String> {
+        let port = self.app.config.port;
+        if let Some(client) = self.client().filter(|c| c.relay_url == endpoints.url && c.port == port) {
+            return Ok(client);
+        }
+        let (agent, metadata, url) = (self.http.clone(), endpoints.metadata.clone(), endpoints.url.clone());
+        let client = blocking(move || oauth::register(&agent, &metadata, &url, port)).await?;
+        let text = serde_json::to_string(&client).map_err(|e| e.to_string())?;
+        self.app.vault().set_relay_client(Some(&text)).map_err(|e| e.to_string())?;
+        Ok(client)
+    }
+
+    /// Exchanges an authorization code for tokens and keeps them; both sign-ins end here.
+    async fn finish_sign_in(
+        &self,
+        endpoints: &Endpoints,
+        client: Client,
+        code: String,
+        verifier: String,
+    ) -> Result<(), String> {
         let (agent, metadata) = (self.http.clone(), endpoints.metadata.clone());
-        let tokens = blocking(move || oauth::exchange_code(&agent, &metadata, &client, &code, &pkce.verifier))
+        let tokens = blocking(move || oauth::exchange_code(&agent, &metadata, &client, &code, &verifier))
             .await
             .map_err(|e| format!("Sign-in failed: {e}"))?;
         let refresh = tokens.refresh_token.ok_or("The online server issued no refresh token.")?;
@@ -448,7 +466,7 @@ impl Relay {
         self.forget_token();
         let _ = self.app.vault().set_relay_account(None);
         self.set_language(None);
-        self.set_chat(false);
+        self.set_chat(false, false);
         self.app.drop_doc_set();
         {
             let mut inner = self.inner();
@@ -628,6 +646,7 @@ impl Relay {
             state: self.status().state,
             account: self.account(),
             chat: self.chat_available(),
+            credit_used: self.credit_used(),
         }
     }
 
@@ -866,7 +885,7 @@ impl Relay {
             vault.set_relay_account(None).map_err(|e| e.to_string())?;
         }
         self.set_language(None);
-        self.set_chat(false);
+        self.set_chat(false, false);
         self.forget_token();
         {
             let mut inner = self.inner();

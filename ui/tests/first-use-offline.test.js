@@ -10,11 +10,40 @@ before(async () => {
   backend = await startApp({ firstUse: "wizard", relay: signedOut });
 });
 
+/** Skip, bottom right, then the dialog's Continue anyway. */
+async function skip() {
+  await click($(".welcome-skip"));
+  await click(byText(".modal button", "Continue anyway"));
+}
+
+test("Skip first says what is lost; Create the account stays on the email step", async () => {
+  assert.equal(text(".gate h1"), "Register for Blankey Online");
+  await click(byText(".welcome-skip", "Skip"));
+  assert.equal(text(".modal h3"), "Continue without an account?");
+  assert.equal(
+    $(".modal-card .muted").textContent,
+    [
+      "Without an account:",
+      "• your cases have no AI assistant",
+      "• ID cards are not read into profiles",
+      "• there are no links that collect details and files from your clients",
+      "• claude.ai and ChatGPT cannot reach Blankey",
+      "",
+      "Your data stays encrypted on this computer either way. You can sign in later in Settings.",
+    ].join("\n")
+  );
+  const calls = backend.calls.length;
+  await click(byText(".modal button", "Create the account"));
+  assert.equal($(".modal"), null);
+  assert.equal(text(".gate h1"), "Register for Blankey Online");
+  assert.equal(backend.calls.length, calls, "nothing is asked of the backend");
+});
+
 test("offline, the wizard connects an assistant on this computer", async () => {
-  assert.equal(text(".gate h1"), "Blankey is better online");
-  await click(byText(".welcome-actions button", "Continue offline"));
+  await skip();
   assert.equal(text(".gate h1"), "Connect an AI assistant");
   assert.equal(text("#welcome-mcp"), "http://127.0.0.1:8765/mcp");
+  assert.equal($(".welcome-skip"), null);
 
   await click(byText(".welcome-agents button", "Claude Desktop"));
   assert.equal(backend.called("connect_claude_desktop").length, 1);
@@ -23,14 +52,15 @@ test("offline, the wizard connects an assistant on this computer", async () => {
   // ChatGPT has no way to a server on this computer: it is sent to Blankey Online
   await click(byText(".welcome-agents button", "ChatGPT"));
   await click(byText("#welcome-chatgpt button", "Sign in to Blankey Online"));
-  assert.equal(text(".gate h1"), "Blankey is better online");
-  await click(byText(".welcome-actions button", "Continue offline"));
+  assert.equal(text(".gate h1"), "Register for Blankey Online");
+  assert.ok($("#welcome-email"));
+  await skip();
 });
 
-test("Back returns to the first page, Continue goes on to Cases", async () => {
+test("Back returns to the email step, Continue goes on to Cases", async () => {
   await click(byText(".welcome-actions button", "Back"));
-  assert.equal(text(".gate h1"), "Blankey is better online");
-  await click(byText(".welcome-actions button", "Continue offline"));
+  assert.equal(text(".gate h1"), "Register for Blankey Online");
+  await skip();
   await click(byText(".welcome-actions button", "Continue"));
   assert.deepEqual(backend.called("first_use_set").at(-1), { stage: "case" });
   assert.ok($(".app"));

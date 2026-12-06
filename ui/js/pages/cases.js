@@ -219,21 +219,23 @@ function CaseDetail({ caseId }) {
     <div class=${`case-tab ${tab === "chat" && chat ? "chat-tab" : ""}`}>${(content[tab] || content.files)()}</div>`;
 }
 
-/** The assistant tab without the built-in assistant: how to get it, and where an assistant of the user's own connects. */
+/** The assistant tab without the built-in assistant: how to get it, and where an assistant of the user's own connects.
+ * A new account has it from the start until its free use runs out; older accounts ask for it. */
 function AssistantOffer() {
   const { relay } = useStore();
+  const address = html`<span class="selectable">hello@blankey.io</span>`;
+  const step = !relay?.signed_in
+    ? html`${t("Register for Blankey Online to use the assistant.")}
+        <div><button class="primary" onClick=${relaySignIn}>${t("Create a profile")}</button></div>`
+    : html`${t("Write to us and ask for access:")} ${address}`;
   return html`
     <div class="offer" data-help="case.offer">
       <h3><${Icon} name="magic" />${t("Try the built-in assistant")}</h3>
-      <p class="muted">${t("It works right here in the case and is in early access. To get it:")}</p>
-      <ol>
-        ${!relay?.signed_in &&
-        html`<li>
-          ${t("Create a profile in Blankey Online.")}
-          <div><button class="primary" onClick=${relaySignIn}>${t("Create a profile")}</button></div>
-        </li>`}
-        <li>${t("Write to us and ask for access:")} <span class="selectable">hello@blankey.io</span></li>
-      </ol>
+      ${relay?.signed_in && relay.credit_used
+        ? html`<p class="muted" id="offer-used">${t("You have used up the assistant's free use. To keep using it, write to us:")} ${address}</p>`
+        : html`
+            <p class="muted">${t("It works right here in the case and is in early access. To get it:")}</p>
+            <ol><li>${step}</li></ol>`}
       <p class="muted small">
         ${t("Using your own assistant? Settings shows the MCP address.")}${" "}
         <button class="link" onClick=${() => update({ page: "settings" })}>${t("Settings")}</button>

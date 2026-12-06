@@ -73,6 +73,18 @@ test("templates: only the assistant makes one, so the tab leads to it", async ()
   assert.ok(byText(".offer button", "Create a profile"), "signed out: the profile comes first");
 });
 
+test("assistant: signed out it asks for an account; an account whose free use is spent writes to us", async () => {
+  assert.ok(text(".offer ol").startsWith("Register for Blankey Online to use the assistant."));
+  assert.ok(byText(".offer ol button", "Create a profile"));
+
+  await relay({ signed_in: true, state: "connected", account: "you@example.com", credit_used: true });
+  assert.equal(text("#offer-used"), "You have used up the assistant's free use. To keep using it, write to us: hello@blankey.io");
+  assert.equal($(".offer ol"), null);
+
+  await relay({ credit_used: false });
+  assert.equal(text(".offer ol"), "Write to us and ask for access: hello@blankey.io", "an older account asks for access");
+});
+
 test("documents: Fill a document goes to the templates until there is exactly one to fill", async () => {
   await tab("Documents");
   assert.equal(text(".empty-tab h3"), "Filled documents appear here");

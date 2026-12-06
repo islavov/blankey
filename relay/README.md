@@ -48,7 +48,11 @@ agent --POST /mcp (Bearer)--> relay --WebSocket frame--> Blankey app --> local M
   "device_inbox": "https://relay.example.com/device/inbox",
   "device_profile": "https://relay.example.com/device/profile",
   "device_doc_configs": "https://relay.example.com/device/doc-configs",
-  "chat_url": "https://relay.example.com/device/chat"
+  "chat_url": "https://relay.example.com/device/chat",
+  "email_start": "https://relay.example.com/auth/app/email",
+  "email_verify": "https://relay.example.com/auth/app/code",
+  "terms_url": "https://relay.example.com/terms",
+  "privacy_url": "https://relay.example.com/privacy"
 }
 ```
 
@@ -57,6 +61,9 @@ for everything leave it out. `device_links` and `device_inbox` are optional too:
 leave them out, and older apps ignore them. `device_profile` is optional as well (see Profile below), and so is
 `chat_url` (see Case chat below): an app that finds none shows "This relay offers no assistant". `device_doc_configs`
 is optional too (see Document config sets below): without it the app reads no file as a known document.
+`email_start` and `email_verify` are optional (see Email code below): without them the app signs in through the
+browser only. `terms_url` and `privacy_url` are optional too: the pages a new account agrees to, which the app opens
+in the browser from its sign-up step.
 
 The app refuses a relay whose `protocol` it does not support, and any URL that is not `https`/`wss` unless the host is
 `localhost` or `127.0.0.1` (for development). `account_url` is shown to the user (sign up, billing, devices).
@@ -99,6 +106,32 @@ loopback address, so a web agent cannot obtain a device token.
    "macos|windows|linux"}` → `200 {"device_id": "<id>", "account": "<email>"}`. The id is stable; the app stores it and
    sends it again on later registrations (`{"device_id": ...}`) to keep the same device. `account` is optional: the
    signed-in account as the user knows it, shown in the app.
+
+#### Email code
+
+Instead of steps 2 and 3, a relay that names `email_start` and `email_verify` lets the app sign the user in without
+the browser: the user types an email address in the app, and then the code the relay emails to it. Both requests are
+JSON POSTs without a token, with `Accept-Language` set to the app's UI language. The relay writes the email in it,
+and an account without a language, such as a new one, takes it as its language.
+
+- `POST email_start {"email": "<address>"}` → `204`; the relay emails a 6-digit code to the address, creating no
+  account yet.
+- `POST email_verify {"email", "code", "client_id", "redirect_uri", "code_challenge", "code_challenge_method":
+  "S256"}`, with the app's registered client and a fresh PKCE challenge → `200 {"code": "<authorization code>"}`. The
+  relay signs in to the account, or creates it, and issues the same `scope=device` grant as the authorization
+  endpoint. The app exchanges the code at the token endpoint with its verifier, as in step 3, then goes on with
+  step 4.
+
+Errors are JSON `{"error", "error_description"}`:
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 400 | `invalid_email` | Not an email address |
+| 429 | `too_many` | Too many codes for this address or from this network; `retry_after` is in seconds |
+| 400 | `invalid_client` | Unknown client, a redirect URI that is not a registered loopback one, or no S256 challenge; the code is not spent, and the app registers again |
+| 400 | `code_wrong` | Not the code that was sent |
+| 400 | `code_expired` | The code is too old, used, or was guessed wrong too often; the user asks for a new one |
+| 403 | `blocked` | The account is blocked |
 
 ### Agents
 
@@ -249,8 +282,11 @@ static origin are the documented next steps.
 
 ## Profile
 
-`GET device_profile?device_id=<id>` with the device token → `200 {"lang": "bg" | null, "chat": true | false, ...}`:
-`chat` says whether the case chat is on for this account (a relay may turn it on per account; missing means false).
+`GET device_profile?device_id=<id>` with the device token → `200 {"lang": "bg" | null, "chat": true | false,
+"credit_used": true | false, ...}`: `chat` says whether the case chat is on for this account (a relay may turn it on
+per account; missing means false). `credit_used` says that the chat is off because the account has spent the
+sign-up credit a relay may give each new account, and the chat is not turned on otherwise; the app then says how to
+ask for more instead of offering the chat (missing means false).
 `lang` is the UI language the
 user chose for the account (the codes in the app's `ui/i18n/languages.json`, such as `en` and `bg`). The app shows
 its window, tray and notifications in that language, or in the computer's language when it is null or unknown; MCP
@@ -312,6 +348,7 @@ Before the stream, the relay may answer with JSON `{"error", "error_description"
 | 400 | `invalid_request` | The body is not a turn, or is too large |
 | 402 | `account_needs_attention` | As for the device socket |
 | 403 | `chat_not_enabled` | The account does not have the case chat |
+| 403 | `chat_credit_used` | The account's sign-up credit is spent, and the chat is not turned on otherwise |
 | 404 | `unknown_device` | The device is not this account's |
 | 409 | `turn_exists` | This `turn_id` was already started |
 | 429 | `chat_budget` | The month's budget is used up; `resets_at` says when it starts over |
