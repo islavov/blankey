@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::oauth::{self, HttpError};
 use super::{blocking, client, Failure, Relay, State};
@@ -104,15 +104,23 @@ fn sign_in_failed(failure: Failure) -> String {
 }
 
 /// What the window shows when an email sign-in request fails: the relay's error code as a catalog message, anything
-/// else as a failed sign-in.
+/// else as a failed sign-in. A `too_many` whose `retry_after` is longer than two minutes is the address's daily cap
+/// on wrong codes, not the minute between codes.
 fn email_failure(error: HttpError) -> String {
-    let (status, code) = match &error {
-        HttpError::Status(status, body) => (*status, oauth::error_code(body)),
-        HttpError::Transport(_) => (0, None),
+    let (status, code, retry_after) = match &error {
+        HttpError::Status(status, body) => {
+            let retry_after = serde_json::from_str::<Value>(body).ok().and_then(|v| v["retry_after"].as_u64());
+            (*status, oauth::error_code(body), retry_after)
+        }
+        HttpError::Transport(_) => (0, None, None),
     };
+    let too_many = status == 429 || code.as_deref() == Some("too_many");
     match (status, code.as_deref()) {
         (_, Some("invalid_email")) => INVALID_EMAIL.into(),
-        (429, _) | (_, Some("too_many")) => mark("Too many codes were asked for. Wait a minute and try again.").into(),
+        _ if too_many && retry_after.is_some_and(|seconds| seconds > 120) => {
+            mark("Too many tries for this email address. Try again later.").into()
+        }
+        _ if too_many => mark("Too many codes were asked for. Wait a minute and try again.").into(),
         (_, Some("code_wrong")) => mark("That code is not right. Check the email and try again.").into(),
         (_, Some("code_expired")) => mark("This code no longer works. Ask for a new one.").into(),
         (_, Some("blocked")) => mark("This Blankey Online account is blocked. Write to hello@blankey.io.").into(),
@@ -132,6 +140,13 @@ mod tests {
         assert_eq!(refused(400, "invalid_email"), "Enter a valid email address.");
         assert_eq!(refused(429, "too_many"), too_many);
         assert_eq!(email_failure(HttpError::Status(429, "Too Many Requests".into())), too_many);
+        let locked = json!({"error": "too_many", "retry_after": 3600}).to_string();
+        assert_eq!(
+            email_failure(HttpError::Status(429, locked)),
+            "Too many tries for this email address. Try again later."
+        );
+        let minute = json!({"error": "too_many", "retry_after": 45}).to_string();
+        assert_eq!(email_failure(HttpError::Status(429, minute)), too_many);
         assert_eq!(refused(400, "code_wrong"), "That code is not right. Check the email and try again.");
         assert_eq!(refused(400, "code_expired"), "This code no longer works. Ask for a new one.");
         assert_eq!(refused(403, "blocked"), "This Blankey Online account is blocked. Write to hello@blankey.io.");

@@ -224,17 +224,20 @@ function CaseDetail({ caseId }) {
 function AssistantOffer() {
   const { relay } = useStore();
   const address = html`<span class="selectable">hello@blankey.io</span>`;
-  const step = !relay?.signed_in
-    ? html`${t("Register for Blankey Online to use the assistant.")}
-        <div><button class="primary" onClick=${relaySignIn}>${t("Create a profile")}</button></div>`
-    : html`${t("Write to us and ask for access:")} ${address}`;
+  const [intro, step] = !relay?.signed_in
+    ? [
+        t("It works right here in the case. To get it:"),
+        html`${t("Register for Blankey Online to use the assistant.")}
+          <div><button class="primary" onClick=${relaySignIn}>${t("Create a profile")}</button></div>`,
+      ]
+    : [t("It works right here in the case and is in early access. To get it:"), html`${t("Write to us and ask for access:")} ${address}`];
   return html`
     <div class="offer" data-help="case.offer">
       <h3><${Icon} name="magic" />${t("Try the built-in assistant")}</h3>
       ${relay?.signed_in && relay.credit_used
         ? html`<p class="muted" id="offer-used">${t("You have used up the assistant's free use. To keep using it, write to us:")} ${address}</p>`
         : html`
-            <p class="muted">${t("It works right here in the case and is in early access. To get it:")}</p>
+            <p class="muted">${intro}</p>
             <ol><li>${step}</li></ol>`}
       <p class="muted small">
         ${t("Using your own assistant? Settings shows the MCP address.")}${" "}

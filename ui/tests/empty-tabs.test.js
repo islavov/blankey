@@ -74,6 +74,7 @@ test("templates: only the assistant makes one, so the tab leads to it", async ()
 });
 
 test("assistant: signed out it asks for an account; an account whose free use is spent writes to us", async () => {
+  assert.equal(text(".offer p.muted"), "It works right here in the case. To get it:", "an account alone turns it on");
   assert.ok(text(".offer ol").startsWith("Register for Blankey Online to use the assistant."));
   assert.ok(byText(".offer ol button", "Create a profile"));
 
@@ -82,6 +83,7 @@ test("assistant: signed out it asks for an account; an account whose free use is
   assert.equal($(".offer ol"), null);
 
   await relay({ credit_used: false });
+  assert.equal(text(".offer p.muted"), "It works right here in the case and is in early access. To get it:");
   assert.equal(text(".offer ol"), "Write to us and ask for access: hello@blankey.io", "an older account asks for access");
 });
 

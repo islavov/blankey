@@ -54,6 +54,8 @@ function Account({ onSkip }) {
   const { relay } = useStore();
   const [step, setStep] = useState("email");
   const [email, setEmail] = useState("");
+  // the address the last code went to
+  const [sent, setSent] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const form = useRef();
@@ -61,18 +63,17 @@ function Account({ onSkip }) {
 
   if (SIGNED_IN.includes(relay?.state)) return html`<${SignedIn} relay=${relay} />`;
 
-  /** Runs backend calls with the buttons disabled; a message they throw shows under the form. `keep` leaves the
-   * buttons disabled after a success, until relay-status moves the state on. */
-  const run = async (action, keep = false) => {
+  /** Runs backend calls with the buttons disabled; a message they throw shows under the form. */
+  const run = async (action) => {
     setError("");
     setBusy(true);
     try {
       await action();
-      if (!keep) setBusy(false);
     } catch (err) {
-      setBusy(false);
       // the backend's messages are English; the catalog has them
       setError(t(String(err)));
+    } finally {
+      setBusy(false);
     }
   };
   // the form's own values: a submit can come before the render of the last keystroke
@@ -81,8 +82,18 @@ function Account({ onSkip }) {
     e.preventDefault();
     const address = field(e, "email");
     run(async () => {
-      await invoke("relay_email_start", { email: address });
+      try {
+        await invoke("relay_email_start", { email: address });
+      } catch (err) {
+        // the relay refuses another code to the same address within a minute; the one already sent still works
+        if (address && address === sent) {
+          setEmail(address);
+          setStep("code");
+        }
+        throw err;
+      }
       setEmail(address);
+      setSent(address);
       setStep("code");
     });
   };
@@ -92,7 +103,7 @@ function Account({ onSkip }) {
     run(async () => {
       await invoke("relay_email_verify", { email, code });
       await refreshRelay();
-    }, true);
+    });
   };
   const resend = () =>
     run(async () => {
@@ -105,17 +116,20 @@ function Account({ onSkip }) {
   };
 
   if (step === "code") {
+    // after the right code the app signs in, then connects; signed out again, the step is usable once more
+    const waiting = busy || relay?.state === "signing_in";
     return html`
       <h1>${t("Check your email")}</h1>
       <p class="muted">${t("We sent a 6-digit code to {email}.", { email })}</p>
       <form class="welcome-form" key="code" ref=${form} noValidate onSubmit=${verify}>
-        <input id="welcome-code" name="code" class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="7" />
-        <button class="primary" disabled=${busy}>${t("Continue")}</button>
+        <input id="welcome-code" name="code" class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
+          aria-label=${t("Code")} />
+        <button class="primary" disabled=${waiting}>${t("Continue")}</button>
       </form>
       <p class="error">${error}</p>
       <p class="welcome-links small">
-        <button type="button" class="link" disabled=${busy} onClick=${resend}>${t("Send a new code")}</button>
-        <button type="button" class="link" disabled=${busy} onClick=${back}>${t("Use another email")}</button>
+        <button type="button" class="link" disabled=${waiting} onClick=${resend}>${t("Send a new code")}</button>
+        <button type="button" class="link" disabled=${waiting} onClick=${back}>${t("Use another email")}</button>
       </p>
       <${Skip} onSkip=${onSkip} />`;
   }
@@ -133,6 +147,7 @@ function Account({ onSkip }) {
     <${Skip} onSkip=${onSkip} />`;
 }
 
+/** What a Blankey Online account adds, as the wizard's list. */
 const Points = () => html`
   <ul class="welcome-points">
     ${ONLINE.map(([icon, text]) => html`<li><${Icon} name=${icon} /> ${text()}</li>`)}

@@ -5,6 +5,15 @@ import { $, $$, action, byText, check, choose, click, settle, startApp, submit, 
 
 let backend;
 const signedOut = { ...seed().relay, signed_in: false, state: "signed_out", account: null, chat: false };
+const relay = async (change) => {
+  Object.assign(backend.db.relay, change);
+  backend.emit("relay-status");
+  await settle();
+};
+// the relay sends another code to the same address only a minute after the last
+const aMinuteLater = () => {
+  backend.db.emailSentAt -= 60_000;
+};
 
 before(async () => {
   backend = await startApp({ initialized: false, unlocked: false, relay: signedOut, chats: {} });
@@ -52,27 +61,33 @@ test("the terms and the privacy policy open in the browser", async () => {
   await click(byText(".welcome-terms button", "Terms of Service"));
   await click(byText(".welcome-terms button", "Privacy Policy"));
   assert.deepEqual(backend.called("relay_open_terms"), [{ page: "terms" }, { page: "privacy" }]);
+  aMinuteLater();
   await submit($(".welcome-form"));
   assert.equal(text(".gate h1"), "Check your email");
+  assert.equal(text(".gate .error"), "");
 });
 
-test("a wrong code says so; a new code can be sent, or another email used", async () => {
+test("a wrong code says so; a new code can be sent a minute after the last, or another email used", async () => {
   await type($("#welcome-code"), "654321");
   await submit($(".welcome-form"));
   assert.deepEqual(backend.called("relay_email_verify").at(-1), { email: "new@example.com", code: "654321" });
   assert.equal(text(".gate .error"), "That code is not right. Check the email and try again.");
   assert.equal($(".welcome-form button.primary").disabled, false);
 
-  const sent = backend.called("relay_email_start").length;
   await click(byText(".welcome-links button", "Send a new code"));
-  assert.equal(backend.called("relay_email_start").length, sent + 1);
+  assert.equal(text(".gate .error"), "Too many codes were asked for. Wait a minute and try again.");
+  aMinuteLater();
+  await click(byText(".welcome-links button", "Send a new code"));
+  assert.equal(text(".gate .error"), "");
   assert.equal(text("#toast"), "A new code is on its way.");
 
   await click(byText(".welcome-links button", "Use another email"));
   assert.equal(text(".gate h1"), "Register for Blankey Online");
   assert.equal($("#welcome-email").value, "new@example.com");
   await submit($(".welcome-form"));
-  assert.equal(text(".gate h1"), "Check your email");
+  assert.equal(text(".gate h1"), "Check your email", "the code already sent to the address still works");
+  assert.equal(text(".gate .error"), "Too many codes were asked for. Wait a minute and try again.");
+  assert.equal($("#welcome-code").getAttribute("aria-label"), "Code");
 });
 
 test("the right code signs in: the account and its assistant show, Skip goes away", async () => {
@@ -88,6 +103,24 @@ test("the right code signs in: the account and its assistant show, Skip goes awa
   assert.equal(text("#welcome-chat"), "The AI assistant is on.");
   assert.equal(byText(".welcome-actions button", "Continue").disabled, false);
   assert.equal(backend.called("relay_login").length, 0, "no browser");
+});
+
+test("the code step waits while the app signs in, and works again when the session ends signed out", async () => {
+  await relay({ signed_in: false, state: "signing_in", account: null, chat: false });
+  assert.equal(text(".gate h1"), "Check your email");
+  assert.equal($(".welcome-form button.primary").disabled, true);
+  assert.deepEqual($$(".welcome-links button").map((b) => b.disabled), [true, true]);
+
+  await relay({ state: "signed_out" });
+  assert.equal($(".welcome-form button.primary").disabled, false);
+  assert.deepEqual($$(".welcome-links button").map((b) => b.disabled), [false, false]);
+
+  aMinuteLater();
+  await click(byText(".welcome-links button", "Send a new code"));
+  await type($("#welcome-code"), "123456");
+  await submit($(".welcome-form"));
+  await settle(300);
+  assert.equal(text(".welcome-account"), "new@example.com");
 });
 
 test("Continue lands on Cases, which offers the sample case and a start from the user's own document", async () => {

@@ -127,7 +127,7 @@ Errors are JSON `{"error", "error_description"}`:
 | Status | `error` | Meaning |
 |---|---|---|
 | 400 | `invalid_email` | Not an email address |
-| 429 | `too_many` | Too many codes for this address or from this network; `retry_after` is in seconds |
+| 429 | `too_many` | Too many codes for this address or from this network, or too many wrong codes for this address today; `retry_after` is in seconds (the app treats more than two minutes as the daily cap) |
 | 400 | `invalid_client` | Unknown client, a redirect URI that is not a registered loopback one, or no S256 challenge; the code is not spent, and the app registers again |
 | 400 | `code_wrong` | Not the code that was sent |
 | 400 | `code_expired` | The code is too old, used, or was guessed wrong too often; the user asks for a new one |

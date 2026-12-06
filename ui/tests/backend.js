@@ -843,11 +843,12 @@ export function createBackend(db = seed()) {
     relay_login: () => {
       db.relay.state = "signing_in";
     },
-    // the relay emails 123456; the app connects a moment after the right code
+    // the relay emails 123456, another code to the same address only a minute later; the app connects a moment
+    // after the right code
     relay_email_start: ({ email }) => {
       if (!email.includes("@")) throw "Enter a valid email address.";
-      db.emailCode = "123456";
-      db.emailTo = email;
+      if (email === db.emailTo && Date.now() - db.emailSentAt < 60_000) throw "Too many codes were asked for. Wait a minute and try again.";
+      Object.assign(db, { emailCode: "123456", emailTo: email, emailSentAt: Date.now() });
     },
     relay_email_verify: ({ email, code }) => {
       if (code.replace(/\D/g, "") !== db.emailCode) throw "That code is not right. Check the email and try again.";
