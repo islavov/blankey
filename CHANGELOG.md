@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
+- First use: after the recovery key, Blankey asks you to register for Blankey Online with your email. A 6-digit
+  code comes by email and is typed into Blankey, with no browser, and the right code goes straight to Cases with the
+  AI assistant on in every case. "Skip" in the corner first says what a workspace without an account goes without.
+- AI assistant: a case without it offers to register for Blankey Online. Once its free use is used up, the case and
+  the chat say so and how to ask for more.
 - Start: when Blankey cannot open its data, it says why and quits instead of closing at once without a word. Data
   saved by a newer version asks you to install the latest one, with a button to its download page.
 

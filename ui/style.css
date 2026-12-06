@@ -140,8 +140,6 @@ input[type=checkbox] { accent-color: var(--accent); }
 .welcome-points svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
 .welcome-actions { display: grid; gap: 10px; justify-items: center; margin-top: 20px; }
 .welcome-actions .primary { min-width: 240px; padding: 6px 16px; }
-.welcome-actions p { margin: 0; }
-.welcome-account { display: flex; gap: 8px; align-items: center; }
 .gate-card .welcome-form { display: flex; gap: 8px; justify-content: center; margin-top: 20px; }
 .welcome-form input { width: 260px; }
 .welcome-form .primary { min-width: 140px; padding: 6px 16px; }

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { seed } from "./backend.js";
 import { $, check, startApp, submit, text, type } from "./setup.js";
 
 test("setup: passwords must match, the recovery key must be confirmed", async () => {
-  const backend = await startApp({ initialized: false, unlocked: false });
+  const relay = { ...seed().relay, signed_in: false, state: "signed_out", account: null, chat: false };
+  const backend = await startApp({ initialized: false, unlocked: false, relay });
   assert.equal(text(".gate h1"), "Create your vault");
   const form = $(".gate form");
   await type($("input[name=password]", form), "secret-pw");
@@ -23,5 +25,5 @@ test("setup: passwords must match, the recovery key must be confirmed", async ()
   assert.equal(proceed.disabled, false);
   await submit($(".gate form"));
   // a new vault goes on to the first-use wizard
-  assert.equal(text(".gate h1"), "Blankey is better online");
+  assert.equal(text(".gate h1"), "Register for Blankey Online");
 });
