@@ -114,6 +114,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 .gate-card label.check { display: flex; gap: 8px; align-items: center; }
 .gate { position: relative; }
 .gate-lang { position: absolute; top: 14px; right: 16px; }
+.gate .welcome-skip { position: absolute; bottom: 16px; right: 20px; color: var(--muted); }
 .gate-card.wide { width: 520px; }
 .ws-select { position: relative; margin-bottom: 4px; }
 .ws-box { display: flex; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 14px 0 11px; border-radius: 12px; text-align: left; }
@@ -139,7 +140,15 @@ input[type=checkbox] { accent-color: var(--accent); }
 .welcome-points svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
 .welcome-actions { display: grid; gap: 10px; justify-items: center; margin-top: 20px; }
 .welcome-actions .primary { min-width: 240px; padding: 6px 16px; }
-.welcome-account { display: flex; gap: 8px; align-items: center; margin: 0; }
+.welcome-actions p { margin: 0; }
+.welcome-account { display: flex; gap: 8px; align-items: center; }
+.gate-card .welcome-form { display: flex; gap: 8px; justify-content: center; margin-top: 20px; }
+.welcome-form input { width: 260px; }
+.welcome-form .primary { min-width: 140px; padding: 6px 16px; }
+#welcome-code { text-align: center; letter-spacing: 3px; }
+.welcome-form + .error { margin: 8px 0 0; }
+.welcome-terms, .welcome-links { margin: 4px 0 0; }
+.welcome-links { display: flex; gap: 16px; justify-content: center; }
 .welcome-agents { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
 .welcome-agents button { min-width: 150px; padding: 6px 16px; }
 .welcome-address { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 16px; }

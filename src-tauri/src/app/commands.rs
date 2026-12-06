@@ -1966,6 +1966,25 @@ fn relay_logout(relay: RelayState) {
     relay.logout();
 }
 
+/// Asks the relay to email a sign-in code to `email`.
+#[tauri::command]
+async fn relay_email_start(relay: RelayState<'_>, email: String) -> CmdResult<()> {
+    relay.email_start(&email).await
+}
+
+/// Signs in with the emailed code; the connection's progress arrives as `relay-status`.
+#[tauri::command]
+async fn relay_email_verify(relay: RelayState<'_>, email: String, code: String) -> CmdResult<()> {
+    let code: String = code.chars().filter(char::is_ascii_digit).collect();
+    relay.email_verify(&email, &code).await
+}
+
+/// Opens the relay's terms (`page` "terms") or privacy policy ("privacy") in the browser.
+#[tauri::command]
+async fn relay_open_terms(relay: RelayState<'_>, page: String) -> CmdResult<()> {
+    relay.open_terms(&page).await
+}
+
 /// The document config set this app holds: whether it is in use, and how many documents it reads with it.
 #[tauri::command]
 fn doc_configs_status(state: State<AppState>) -> crate::docsets::DocConfigsStatus {
@@ -2102,6 +2121,9 @@ pub fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static
         log_error,
         relay_login,
         relay_logout,
+        relay_email_start,
+        relay_email_verify,
+        relay_open_terms,
         workspace_switch,
         workspace_create,
         workspace_restore,

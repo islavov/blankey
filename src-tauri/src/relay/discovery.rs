@@ -33,6 +33,16 @@ pub struct Discovery {
     /// Where the case chat posts its turns; optional, relays without an assistant leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_url: Option<String>,
+    /// Sign-in by an emailed code, in the app; optional, relays without it leave the app to the browser.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_start: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_verify: Option<String>,
+    /// The terms and privacy pages a new account agrees to; optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub privacy_url: Option<String>,
 }
 
 impl Discovery {
@@ -54,6 +64,10 @@ impl Discovery {
             &self.device_profile,
             &self.device_doc_configs,
             &self.chat_url,
+            &self.email_start,
+            &self.email_verify,
+            &self.terms_url,
+            &self.privacy_url,
         ]
         .into_iter()
         .flatten()
@@ -113,6 +127,10 @@ pub(crate) mod tests {
             device_profile: Some(format!("{base}/device/profile")),
             device_doc_configs: Some(format!("{base}/device/doc-configs")),
             chat_url: Some(format!("{base}/device/chat")),
+            email_start: Some(format!("{base}/auth/app/email")),
+            email_verify: Some(format!("{base}/auth/app/code")),
+            terms_url: Some(format!("{base}/terms")),
+            privacy_url: Some(format!("{base}/privacy")),
         }
     }
 

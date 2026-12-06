@@ -175,6 +175,8 @@ export function seed() {
       account_url: "https://relay.blankey.io/account",
       // the relay offers the case chat and the account has it
       chat: false,
+      // the account's sign-up credit is spent and staff have not turned the chat on
+      credit_used: false,
       mcp_url: "https://relay.blankey.io/mcp",
       grants: [
         { grant_id: "g-1", relay_url: "https://relay.blankey.io", client_name: "Claude", redirect_host: "claude.ai", accepted_at: "2026-10-11T09:30:00+00:00", on_relay: true },
@@ -817,7 +819,13 @@ export function createBackend(db = seed()) {
       db.update.auto = enabled;
     },
     relay_status: () => db.relay,
-    relay_summary: () => ({ signed_in: db.relay.signed_in, state: db.relay.state, account: db.relay.account, chat: db.relay.chat ?? false }),
+    relay_summary: () => ({
+      signed_in: db.relay.signed_in,
+      state: db.relay.state,
+      account: db.relay.account,
+      chat: db.relay.chat ?? false,
+      credit_used: db.relay.credit_used ?? false,
+    }),
     case_chat: ({ caseId }) => ({ messages: [], summary: null, ...db.chats[caseId], running: db.chatRunning.includes(caseId) }),
     // the turn's events are the test's to emit
     send_chat_message: () => {
@@ -835,6 +843,23 @@ export function createBackend(db = seed()) {
     relay_login: () => {
       db.relay.state = "signing_in";
     },
+    // the relay emails 123456, another code to the same address only a minute later; the app connects a moment
+    // after the right code
+    relay_email_start: ({ email }) => {
+      if (!email.includes("@")) throw "Enter a valid email address.";
+      if (email === db.emailTo && Date.now() - db.emailSentAt < 60_000) throw "Too many codes were asked for. Wait a minute and try again.";
+      Object.assign(db, { emailCode: "123456", emailTo: email, emailSentAt: Date.now() });
+    },
+    relay_email_verify: ({ email, code }) => {
+      if (code.replace(/\D/g, "") !== db.emailCode) throw "That code is not right. Check the email and try again.";
+      Object.assign(db.relay, { signed_in: true, state: "connecting", account: email, chat: false });
+      emit("relay-status");
+      setTimeout(() => {
+        Object.assign(db.relay, { state: "connected", chat: true });
+        emit("relay-status");
+      }, 300);
+    },
+    relay_open_terms: () => null,
     relay_logout: () => {
       Object.assign(db.relay, { signed_in: false, state: "signed_out", account: null });
       db.docConfigs = { state: "none", version: "", checked_at: null, documents: 0, skipped: 0 };

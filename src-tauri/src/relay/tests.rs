@@ -56,6 +56,11 @@ struct StubState {
     /// the account has the case chat; no `chat_url` in discovery when `chat_offered` is false
     chat: AtomicBool,
     chat_offered: AtomicBool,
+    /// the account's sign-up credit is used up, in the device profile
+    credit_used: AtomicBool,
+    /// (address, Accept-Language) of each POST /auth/app/email; no email sign-in in discovery when not offered
+    emails: Mutex<Vec<(String, Option<String>)>>,
+    email_offered: AtomicBool,
     /// what GET /device/doc-configs answers with (200, 204 or 402), and the version of the set it serves
     doc_configs: Mutex<(u16, String)>,
     /// what each GET /device/doc-configs asked with: (engine, If-None-Match)
@@ -95,6 +100,9 @@ impl Stub {
             lang: Mutex::default(),
             chat: AtomicBool::new(false),
             chat_offered: AtomicBool::new(true),
+            credit_used: AtomicBool::new(false),
+            emails: Mutex::default(),
+            email_offered: AtomicBool::new(true),
             chat_turns: Mutex::default(),
             chat_stream: Mutex::default(),
             chat_refusal: Mutex::default(),
@@ -110,6 +118,8 @@ impl Stub {
             .route("/register", post(|_: Bytes| async { Json(json!({"client_id": "client-1"})) }))
             .route("/authorize", get(authorize))
             .route("/token", post(token))
+            .route("/auth/app/email", post(email_code))
+            .route("/auth/app/code", post(email_sign_in))
             .route(
                 "/device/register",
                 post(|_: Bytes| async { Json(json!({"device_id": DEVICE_ID, "account": "you@example.com"})) }),
@@ -168,6 +178,10 @@ async fn discovery(Shared(stub): Shared<Arc<StubState>>) -> Json<Value> {
     if !stub.chat_offered.load(Ordering::SeqCst) {
         doc.as_object_mut().unwrap().remove("chat_url");
     }
+    if !stub.email_offered.load(Ordering::SeqCst) {
+        doc.as_object_mut().unwrap().remove("email_start");
+        doc.as_object_mut().unwrap().remove("email_verify");
+    }
     Json(doc)
 }
 
@@ -177,7 +191,7 @@ async fn profile(
 ) -> Result<Json<Value>, StatusCode> {
     own_device(&query)?;
     Ok(Json(json!({"account": "you@example.com", "lang": *stub.lang.lock().unwrap(),
-                   "chat": stub.chat.load(Ordering::SeqCst)})))
+                   "chat": stub.chat.load(Ordering::SeqCst), "credit_used": stub.credit_used.load(Ordering::SeqCst)})))
 }
 
 /// GET /device/doc-configs: the set at its current version, 304 to an app that holds it.
@@ -275,6 +289,40 @@ async fn token(Shared(stub): Shared<Arc<StubState>>, Form(form): Form<HashMap<St
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "invalid_grant"}))).into_response();
     }
     Json(json!({"access_token": ACCESS_TOKEN, "refresh_token": "refresh-1", "token_type": "Bearer"})).into_response()
+}
+
+/// POST /auth/app/email: records the address and the language the mail would be written in; an address without a
+/// dot in its domain is refused, as the relay's pattern does.
+async fn email_code(
+    Shared(stub): Shared<Arc<StubState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    let email = body["email"].as_str().unwrap_or_default();
+    if !email.split_once('@').is_some_and(|(_, domain)| domain.contains('.')) {
+        let refusal = json!({"error": "invalid_email", "error_description": "Enter a valid email address"});
+        return (StatusCode::BAD_REQUEST, Json(refusal)).into_response();
+    }
+    let language = headers.get("accept-language").and_then(|v| v.to_str().ok()).map(str::to_string);
+    stub.emails.lock().unwrap().push((email.into(), language));
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// POST /auth/app/code: for the registered loopback client, `123456` grants an authorization code as /authorize does.
+async fn email_sign_in(Shared(stub): Shared<Arc<StubState>>, Json(body): Json<Value>) -> Response {
+    let refuse = |error: &str, description: &str| {
+        (StatusCode::BAD_REQUEST, Json(json!({"error": error, "error_description": description}))).into_response()
+    };
+    let loopback = body["redirect_uri"].as_str().is_some_and(|uri| uri.starts_with("http://127.0.0.1:"));
+    let challenge = body["code_challenge"].as_str().unwrap_or_default();
+    if body["client_id"] != "client-1" || !loopback || body["code_challenge_method"] != "S256" || challenge.is_empty() {
+        return refuse("invalid_client", "The app's sign-in client is not valid");
+    }
+    if body["code"] != "123456" {
+        return refuse("code_wrong", "That code is not right");
+    }
+    stub.codes.lock().unwrap().insert("code-1".into(), challenge.into());
+    Json(json!({"code": "code-1"})).into_response()
 }
 
 async fn revoke(Shared(stub): Shared<Arc<StubState>>, Json(body): Json<Value>) -> StatusCode {
@@ -385,27 +433,93 @@ async fn ask(socket: &mut WebSocketStream<TcpStream>, frame: Value) -> Value {
     }
 }
 
-/// An app on `stub`, with the local callback route served on the app's port as the MCP server would.
-async fn signed_in_app(dir: &Path, stub: &Stub) -> (Arc<Relay>, Arc<Blankey>) {
+/// A signed-out app on `stub`, with the local callback route served on the app's port as the MCP server would.
+async fn app_on(
+    dir: &Path,
+    stub: &Stub,
+    browser: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static,
+) -> (Arc<Relay>, Arc<Blankey>) {
     let local = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = local.local_addr().unwrap().port();
     std::fs::create_dir_all(dir.join("data")).unwrap();
     std::fs::write(dir.join("data/config.toml"), format!("port = {port}\nrelay_url = \"{}\"\n", stub.url())).unwrap();
     let app = crate::mcp::tools::tests::app(dir);
     let approver = |_: &Approval| true;
+    let relay = Relay::new(app.clone(), Box::new(MemoryStore::default()), Arc::new(approver), Handle::current())
+        .with_browser(browser);
+    let relay = Arc::new(relay);
+    let callback = relay.callback_router();
+    tokio::spawn(async move { axum::serve(local, callback).await });
+    (relay, app)
+}
+
+/// An app on `stub` that signs in through the browser.
+async fn signed_in_app(dir: &Path, stub: &Stub) -> (Arc<Relay>, Arc<Blankey>) {
     let browser = |url: &str| {
         let url = url.to_string();
         // the browser follows the relay's redirect back to /relay/callback
         std::thread::spawn(move || ureq::get(&url).call().map(|_| ()).unwrap());
         Ok(())
     };
-    let relay = Relay::new(app.clone(), Box::new(MemoryStore::default()), Arc::new(approver), Handle::current())
-        .with_browser(browser);
-    let relay = Arc::new(relay);
-    let callback = relay.callback_router();
-    tokio::spawn(async move { axum::serve(local, callback).await });
+    let (relay, app) = app_on(dir, stub, browser).await;
     relay.login();
     (relay, app)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signs_in_with_an_emailed_code_without_the_browser() {
+    let dir = tempfile::tempdir().unwrap();
+    let stub = Stub::start(1).await;
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    let browser = {
+        let opened = opened.clone();
+        move |url: &str| {
+            opened.lock().unwrap().push(url.to_string());
+            Ok(())
+        }
+    };
+    let (relay, app) = app_on(dir.path(), &stub, browser).await;
+    app.set_language("bg");
+
+    assert_eq!(relay.email_start(" ").await.unwrap_err(), "Enter a valid email address.");
+    assert_eq!(relay.email_start("jane@example").await.unwrap_err(), "Enter a valid email address.");
+    relay.email_start(" jane.roe@example.com ").await.unwrap();
+    assert_eq!(*stub.state.emails.lock().unwrap(), [("jane.roe@example.com".to_string(), Some("bg".to_string()))]);
+
+    let wrong = relay.email_verify("jane.roe@example.com", "654321").await.unwrap_err();
+    assert_eq!(wrong, "That code is not right. Check the email and try again.");
+    assert!(!relay.signed_in());
+    assert_eq!(relay.status().state, State::SignedOut);
+
+    // a client the relay no longer knows is registered again, and the same code still works
+    let stale = Client { relay_url: stub.url(), port: app.config.port, client_id: "client-gone".into() };
+    app.vault().set_relay_client(Some(&serde_json::to_string(&stale).unwrap())).unwrap();
+    relay.email_verify("jane.roe@example.com", "123456").await.unwrap();
+    assert_eq!(relay.tokens.get().unwrap().as_deref(), Some("refresh-1"));
+    assert_eq!(relay.client().unwrap().client_id, "client-1");
+    let _socket = stub.accept().await;
+    wait_for(&relay, State::Connected).await;
+    assert_eq!(relay.summary().account.as_deref(), Some("you@example.com"));
+    assert!(app.vault().audit_log().contains(&("relay_sign_in".to_string(), stub.url())));
+    assert!(Config::load_from(dir.path().join("data")).unwrap().relay_enabled);
+    assert!(opened.lock().unwrap().is_empty(), "no browser: {:?}", opened.lock().unwrap());
+
+    relay.open_terms("privacy").await.unwrap();
+    assert_eq!(*opened.lock().unwrap(), [format!("{}/privacy", stub.url())]);
+    assert!(relay.open_terms("cookies").await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_relay_without_email_sign_in_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let stub = Stub::start(1).await;
+    stub.state.email_offered.store(false, Ordering::SeqCst);
+    let (relay, _app) = app_on(dir.path(), &stub, |_: &str| Ok(())).await;
+    let none = "This online server does not offer sign-in with an email code.";
+    assert_eq!(relay.email_start("jane.roe@example.com").await.unwrap_err(), none);
+    assert_eq!(relay.email_verify("jane.roe@example.com", "123456").await.unwrap_err(), none);
+    assert!(stub.state.emails.lock().unwrap().is_empty());
+    assert_eq!(relay.status().state, State::SignedOut);
 }
 
 async fn wait_for(relay: &Relay, state: State) {
@@ -970,6 +1084,22 @@ async fn chat_turns_are_refused_without_the_chat_and_can_be_stopped() {
         (Some(files[0]), Some("Old draft"))
     );
     assert_eq!(stored["content"].as_array().unwrap().len(), 1, "the thread keeps the text as the user wrote it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_used_up_sign_up_credit_shows_in_the_summary() {
+    let dir = tempfile::tempdir().unwrap();
+    let stub = Stub::start(1).await;
+    stub.state.credit_used.store(true, Ordering::SeqCst);
+    let (relay, _app) = signed_in_app(dir.path(), &stub).await;
+    let flags = relay.subscribe_chat();
+    let _socket = stub.accept().await;
+    wait_for(&relay, State::Connected).await;
+    eventually("the used-up credit from the profile", || relay.summary().credit_used).await;
+    assert!(!relay.summary().chat);
+    assert!(flags.has_changed().unwrap(), "the window hears of it as of the chat flag");
+    relay.logout();
+    assert!(!relay.summary().credit_used);
 }
 
 #[tokio::test(flavor = "multi_thread")]

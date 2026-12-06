@@ -49,18 +49,25 @@ const UNAVAILABLE: &str = "This online server or account does not offer the assi
 impl Relay {
     /// Signed in, the relay offers a chat and the account has it turned on.
     pub fn chat_available(&self) -> bool {
-        *self.chat.borrow()
+        self.chat.borrow().0
             && self.signed_in()
             && self.inner().endpoints.as_ref().is_some_and(|e| e.discovery.chat_url.is_some())
     }
 
-    /// Changes of the account's chat flag from its device profile.
-    pub fn subscribe_chat(&self) -> watch::Receiver<bool> {
+    /// Signed in, and the account's sign-up credit for the chat is spent without staff having turned it on.
+    pub fn credit_used(&self) -> bool {
+        self.chat.borrow().1 && self.signed_in()
+    }
+
+    /// Changes of the account's chat flags (chat on, credit used) from its device profile.
+    pub fn subscribe_chat(&self) -> watch::Receiver<(bool, bool)> {
         self.chat.subscribe()
     }
 
-    pub(super) fn set_chat(&self, on: bool) {
-        self.chat.send_if_modified(|current| std::mem::replace(current, on) != on);
+    /// Keeps the profile's chat flags; a change reaches the window as `relay-status`.
+    pub(super) fn set_chat(&self, on: bool, credit_used: bool) {
+        let flags = (on, credit_used);
+        self.chat.send_if_modified(|current| std::mem::replace(current, flags) != flags);
     }
 
     /// Marks a case's turn as running: its `case:<uuid>` grant is answered until `end_case_turn`.

@@ -243,6 +243,25 @@ pub(super) fn post_json(agent: &ureq::Agent, url: &str, token: &str, body: &Valu
     )
 }
 
+/// A JSON POST before the app holds a token, such as the email sign-in; `language` goes as `Accept-Language`. A 204
+/// answers an empty string without reading the body, as in `delete`.
+pub(super) fn post_anonymous(agent: &ureq::Agent, url: &str, body: &Value, language: &str) -> Http<String> {
+    let sent = agent
+        .post(url)
+        .set("Content-Type", "application/json")
+        .set("Accept-Language", language)
+        .send_string(&body.to_string());
+    match sent {
+        Ok(response) if response.status() == 204 => Ok(String::new()),
+        result => read(result),
+    }
+}
+
+/// The `error` code of the relay's JSON error body (`{error, error_description}`), if it has one.
+pub(super) fn error_code(body: &str) -> Option<String> {
+    serde_json::from_str::<Value>(body).ok()?.get("error")?.as_str().map(str::to_string)
+}
+
 /// Registers this computer; with the stored id the relay keeps the same device.
 /// `device_register`'s answer.
 pub struct Registration {

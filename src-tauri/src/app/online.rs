@@ -53,7 +53,7 @@ pub fn init(handle: &AppHandle, app: &Arc<Blankey>) -> Arc<Relay> {
             tray::refresh(&status_handle);
         }
     });
-    // the sidebar and the case chat read `chat` from `relay_summary`
+    // the sidebar and the case chat read `chat` and `credit_used` from `relay_summary`
     let mut chat = relay.subscribe_chat();
     let chat_handle = handle.clone();
     tauri::async_runtime::spawn(async move {

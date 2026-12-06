@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- The real UI over the fake backend, in a browser: npm run preview, then open /tests/preview/ (?lang=bg, ?first=1 for a first launch). -->
+<!-- The real UI over the fake backend, in a browser: npm run preview, then open /tests/preview/ (?lang=bg, ?first=1 for a first launch,
+     where the wizard's emailed code is 123456). -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -34,7 +35,7 @@
       open_documents: ({ ids }) => backend.db.docs.filter((d) => ids.includes(d.id)).map((d) => d.title),
     };
     backend.tauri.core.invoke = async (cmd, args = {}) => {
-      // the sign-in that happens in the browser, a moment later
+      // the browser sign-in of Settings and the case offer, a moment later
       if (cmd === "relay_login" && params.get("first")) {
         setTimeout(() => {
           Object.assign(backend.db.relay, { signed_in: true, state: "connected", account: "you@example.com", chat: true });

@@ -281,6 +281,12 @@ test("an error says what went wrong and puts the text back in the composer", asy
   await chatEvent("error", { code: "turn_exists", message: "This turn was already started" }, 1, turn);
   assert.equal(text(".chat-error"), "This turn was already started", "an unknown code shows the message");
   assert.equal(composer().value, "Draft the power of attorney");
+
+  turn = await send(composer().value);
+  await chatEvent("started", { text: "Draft the power of attorney" }, 1, turn);
+  await chatEvent("error", { code: "chat_credit_used", message: "The assistant's free use is used up" }, 1, turn);
+  assert.equal(text(".chat-error"), "You have used up the assistant's free use. Write to hello@blankey.io to keep using it.");
+  assert.equal(composer().value, "Draft the power of attorney");
 });
 
 test("after a lock and unlock, chat_running says again which cases run", async () => {
