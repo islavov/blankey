@@ -5,9 +5,8 @@
 import { useEffect, useRef, useState } from "../vendor/preact-htm.js";
 import { call, invoke, refreshRelay } from "./api.js";
 import { enterApp, LanguagePick } from "./gate.js";
-import { t } from "./i18n.js";
+import { t, tn } from "./i18n.js";
 import { html, Icon, useStore } from "./lib.js";
-import { stateLabel } from "./pages/settings.js";
 import { dialog, toast } from "./ui/feedback.js";
 
 const ONLINE = [
@@ -27,6 +26,8 @@ const LOST = [
 
 // the relay states of a workspace with an account
 const SIGNED_IN = ["connecting", "connected", "offline", "account_needs_attention"];
+// the relay sends another code to an address only this long after the last
+const RESEND_MS = 60_000;
 
 /** Leaves the wizard for the Cases page, where New case makes the sample case. */
 async function finish() {
@@ -49,19 +50,23 @@ export function Welcome() {
     </div>`;
 }
 
-/** The Blankey Online account: an email, then the code sent to it; or the account this workspace already has. */
+/** The Blankey Online account: an email, then the code sent to it. Signed in, the wizard ends on Cases. */
 function Account({ onSkip }) {
   const { relay } = useStore();
+  const signedIn = SIGNED_IN.includes(relay?.state);
   const [step, setStep] = useState("email");
   const [email, setEmail] = useState("");
-  // the address the last code went to
+  // the address the last code went to, and when
   const [sent, setSent] = useState("");
+  const [sentAt, setSentAt] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const form = useRef();
   useEffect(() => form.current?.querySelector("input")?.focus(), [step]);
-
-  if (SIGNED_IN.includes(relay?.state)) return html`<${SignedIn} relay=${relay} />`;
+  // by the right code, or already when the wizard opens
+  useEffect(() => {
+    if (signedIn) finish();
+  }, [signedIn]);
 
   /** Runs backend calls with the buttons disabled; a message they throw shows under the form. */
   const run = async (action) => {
@@ -81,6 +86,13 @@ function Account({ onSkip }) {
   const send = (e) => {
     e.preventDefault();
     const address = field(e, "email");
+    // the code just sent there still works, and the relay would refuse another one yet
+    if (address && address === sent && Date.now() - sentAt < RESEND_MS) {
+      setError("");
+      setEmail(address);
+      setStep("code");
+      return;
+    }
     run(async () => {
       try {
         await invoke("relay_email_start", { email: address });
@@ -94,6 +106,7 @@ function Account({ onSkip }) {
       }
       setEmail(address);
       setSent(address);
+      setSentAt(Date.now());
       setStep("code");
     });
   };
@@ -105,11 +118,18 @@ function Account({ onSkip }) {
       await refreshRelay();
     });
   };
-  const resend = () =>
+  const resend = () => {
+    const wait = Math.ceil((sentAt + RESEND_MS - Date.now()) / 1000);
+    if (wait > 0) {
+      toast(tn(wait, "You can ask for a new code in {n} second.", "You can ask for a new code in {n} seconds."));
+      return;
+    }
     run(async () => {
       await invoke("relay_email_start", { email });
+      setSentAt(Date.now());
       toast(t("A new code is on its way."));
     });
+  };
   const back = () => {
     setError("");
     setStep("email");
@@ -117,7 +137,7 @@ function Account({ onSkip }) {
 
   if (step === "code") {
     // after the right code the app signs in, then connects; signed out again, the step is usable once more
-    const waiting = busy || relay?.state === "signing_in";
+    const waiting = busy || signedIn || relay?.state === "signing_in";
     return html`
       <h1>${t("Check your email")}</h1>
       <p class="muted">${t("We sent a 6-digit code to {email}.", { email })}</p>
@@ -140,7 +160,7 @@ function Account({ onSkip }) {
     <form class="welcome-form" key="email" ref=${form} noValidate onSubmit=${send}>
       <input id="welcome-email" name="email" type="email" autocomplete="email" spellcheck="false" placeholder=${t("Email address")}
         value=${email} onInput=${(e) => setEmail(e.target.value)} />
-      <button class="primary" disabled=${busy}>${t("Send code")}</button>
+      <button class="primary" disabled=${busy || signedIn}>${t("Send code")}</button>
     </form>
     <p class="error">${error}</p>
     <${Terms} />
@@ -178,23 +198,6 @@ function Skip({ onSkip }) {
     if (answer) onSkip();
   };
   return html`<button type="button" class="link muted small welcome-skip" onClick=${skip}>${t("Skip")}</button>`;
-}
-
-/** The account this workspace is signed in with, and the way on to Cases once it is connected. */
-function SignedIn({ relay }) {
-  const { state } = relay;
-  return html`
-    <h1>${t("Blankey is better online")}</h1>
-    <p class="muted">${t("Your data stays encrypted on this computer. A Blankey Online account adds:")}</p>
-    <${Points} />
-    <div class="welcome-actions">
-      <p class="welcome-account">
-        <span class=${`dot ${state === "connected" ? "up" : "down"}`}></span>
-        ${state === "connected" ? relay.account : stateLabel(state)}
-      </p>
-      ${relay.chat && html`<p class="muted" id="welcome-chat">${t("The AI assistant is on.")}</p>`}
-      <button class="primary" disabled=${state === "connecting"} onClick=${finish}>${t("Continue")}</button>
-    </div>`;
 }
 
 function Agent({ onBack }) {

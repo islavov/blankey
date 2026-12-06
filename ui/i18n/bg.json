@@ -851,7 +851,6 @@
   "Refresh": "Обнови",
   "Reads ID cards and other known documents in case files into profiles, on this computer. What Blankey knows about each document comes from Blankey Online; Refresh looks for news.": "Разчита лични карти и други познати документи от файловете в казуса и ги превръща в профили, на този компютър. Описанията на документите идват от Blankey Online; „Обнови“ проверява за нови.",
   "Reads the file again as a known document, such as an ID card or a vehicle registration. If it is one, it becomes a profile of this case.": "Разчита файла отново като познат документ, например лична карта или талон на МПС. Ако е такъв, става профил в този казус.",
-  "Blankey is better online": "Blankey е по-добър онлайн",
   "Your data stays encrypted on this computer. A Blankey Online account adds:": "Данните ви остават криптирани на този компютър. С акаунт в Blankey онлайн получавате и:",
   "An AI assistant inside every case": "AI асистент във всеки казус",
   "ID cards and other known documents read straight into profiles": "Лични карти и други познати документи се четат направо в профили",
@@ -868,6 +867,10 @@
   "Code": "Код",
   "Send a new code": "Изпрати нов код",
   "Use another email": "Използвай друг имейл",
+  "You can ask for a new code in {n} second.": {
+    "one": "Можете да поискате нов код след {n} секунда.",
+    "other": "Можете да поискате нов код след {n} секунди."
+  },
   "A new code is on its way.": "Изпратихме ви нов код.",
   "Skip": "Пропусни",
   "Continue without an account?": "Да продължите ли без акаунт?",
@@ -879,7 +882,6 @@
   "Your data stays encrypted on this computer either way. You can sign in later in Settings.": "И в двата случая данните ви остават криптирани на този компютър. Можете да влезете и по-късно от настройките.",
   "Continue anyway": "Продължи без акаунт",
   "Create the account": "Създай акаунт",
-  "The AI assistant is on.": "AI асистентът ви е включен.",
   "Enter a valid email address.": "Въведете валиден имейл адрес.",
   "Too many codes were asked for. Wait a minute and try again.": "Поискани са твърде много кодове. Изчакайте минута и опитайте отново.",
   "Too many tries for this email address. Try again later.": "Твърде много опити за този имейл адрес. Опитайте отново по-късно.",
