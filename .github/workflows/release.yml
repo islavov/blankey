@@ -181,8 +181,9 @@ jobs:
           path: dist/*
 
   upload:
-    # runs after the selected builds; a skipped platform is fine, a failed one is not
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (github.ref_type == 'tag' || inputs.tag) }}
+    # runs after the selected builds; a skipped platform is fine, a failed or cancelled one is not (a macOS job no
+    # runner picked up is cancelled, and published 0.6.0 without the Mac installer, latest.json or tests)
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (github.ref_type == 'tag' || inputs.tag) }}
     needs: [draft, test, macos, windows, deb, rpm]
     runs-on: ubuntu-latest
     steps:
