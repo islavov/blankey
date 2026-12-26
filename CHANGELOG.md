@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Install: Blankey runs on Intel Macs too, with its own DMG that updates itself like the Apple Silicon one.
+- Beta: a "Beta" tag at the top of the sidebar and on the logo of the lock and first-use screens. Its help says
+  Blankey is still being built and some things may not work as they should yet.
 
 ## 0.6.0
 

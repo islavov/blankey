@@ -41,6 +41,7 @@ test("after the recovery key comes the wizard, not the app", async () => {
   await check($(".gate input[type=checkbox]"));
   await submit($(".gate form"));
   assert.equal(text(".gate h1"), "Register for Blankey Online");
+  assert.equal(text(".gate-logo .beta-tag"), "Beta");
   assert.ok($("#gate-language"));
   assert.ok($(".welcome-skip"));
   assert.equal($(".app"), null);

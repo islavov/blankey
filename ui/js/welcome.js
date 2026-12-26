@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState } from "../vendor/preact-htm.js";
 import { call, invoke, refreshRelay } from "./api.js";
-import { enterApp, LanguagePick } from "./gate.js";
+import { enterApp, LanguagePick, Logo } from "./gate.js";
 import { t, tn } from "./i18n.js";
 import { html, Icon, useStore } from "./lib.js";
 import { dialog, toast } from "./ui/feedback.js";
@@ -44,7 +44,7 @@ export function Welcome() {
     <div class="gate welcome" data-tauri-drag-region>
       <${LanguagePick} />
       <div class="gate-card wide">
-        <img src="icon.png" alt="" class="gate-icon" />
+        <${Logo} />
         ${page === "online" ? html`<${Account} onSkip=${() => setPage("agent")} />` : html`<${Agent} onBack=${() => setPage("online")} />`}
       </div>
     </div>`;
