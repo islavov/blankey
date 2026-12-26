@@ -75,7 +75,8 @@ The release is done only when all three of these hold:
 
 - Every job concluded `success`: `gh run view "$run" --json jobs --jq '.jobs[] | "\(.name): \(.conclusion)"'`
 - `gh release view vX.Y.Z --json isDraft,assets` shows a published release (`isDraft` false) with
-  `Blankey_X.Y.Z_aarch64.dmg`, `Blankey_aarch64.app.tar.gz(.sig)`, `Blankey_X.Y.Z_x64-setup.exe(.sig)`,
+  `Blankey_X.Y.Z_aarch64.dmg`, `Blankey_aarch64.app.tar.gz(.sig)`, `Blankey_X.Y.Z_x64.dmg`,
+  `Blankey_x86_64.app.tar.gz(.sig)`, `Blankey_X.Y.Z_x64-setup.exe(.sig)`,
   `Blankey_X.Y.Z_x64_en-US.msi(.sig)`, two `.deb`, two `.rpm`, `THIRD_PARTY_LICENSES.html` and `latest.json`.
 - `curl -sL https://github.com/islavov/blankey/releases/latest/download/latest.json | jq -r .version` prints `X.Y.Z`.
   This is the file installed apps read.

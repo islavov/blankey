@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Install: Blankey runs on Intel Macs too, with its own DMG that updates itself like the Apple Silicon one.
+
 ## 0.6.0
 
 - First use: after the recovery key, Blankey asks you to register for Blankey Online with your email. A 6-digit

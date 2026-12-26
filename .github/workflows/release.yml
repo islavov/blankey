@@ -54,10 +54,15 @@ jobs:
     with:
       ref: ${{ github.sha }}
 
+  # Intel is cross-compiled on Apple Silicon: GitHub's last Intel macOS image is retired in 2027
   macos:
     needs: version
     if: ${{ !inputs.targets || inputs.targets == 'all' || contains(inputs.targets, 'macos') }}
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, x86_64]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -65,12 +70,13 @@ jobs:
         with:
           workspaces: src-tauri
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: ${{ matrix.arch }}
       - uses: cargo-bins/cargo-binstall@main
       - run: cargo binstall -y tauri-cli@^2 cargo-about
         # signed-in lookups: anonymous ones hit the API rate limit and fall back to slow source builds
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - run: scripts/build_mac.sh
+      - run: scripts/build_mac.sh ${{ matrix.arch }}
         env:
           BLANKEY_TELEMETRY_KEY: ${{ secrets.BLANKEY_TELEMETRY_KEY }}
           BLANKEY_MIXPANEL_TOKEN: ${{ secrets.BLANKEY_MIXPANEL_TOKEN }}
@@ -78,7 +84,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
-          name: blankey-macos-aarch64
+          name: blankey-macos-${{ matrix.arch }}
           path: dist/*
 
   windows:

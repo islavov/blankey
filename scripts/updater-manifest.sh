@@ -1,6 +1,7 @@
 #!/bin/sh
 # Writes dist/latest.json for the updater (src-tauri/src/app/updates.rs) from the signed artifacts in dist/: the
-# macOS app archive and the Windows NSIS and MSI installers, each with its .sig. Linux reads only the version.
+# macOS app archives (Apple Silicon and Intel) and the Windows NSIS and MSI installers, each with its .sig. Linux reads
+# only the version.
 #   scripts/updater-manifest.sh v0.2.6 [owner/repo]
 # Needs: jq.
 set -eu
@@ -28,6 +29,7 @@ entry() {
 }
 
 MAC="$(one 'Blankey_aarch64.app.tar.gz')"
+MAC_INTEL="$(one 'Blankey_x86_64.app.tar.gz')"
 NSIS="$(one "Blankey_${VERSION}_x64-setup.exe")"
 MSI="$(one "Blankey_${VERSION}_x64_*.msi")"
 
@@ -39,11 +41,14 @@ jq -n \
     --arg notes "$NOTES" \
     --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     --argjson mac "$(entry "$MAC")" \
+    --argjson mac_intel "$(entry "$MAC_INTEL")" \
     --argjson nsis "$(entry "$NSIS")" \
     --argjson msi "$(entry "$MSI")" \
     '{version: $version, notes: $notes, pub_date: $date, platforms: {
         "darwin-aarch64": $mac,
         "darwin-aarch64-app": $mac,
+        "darwin-x86_64": $mac_intel,
+        "darwin-x86_64-app": $mac_intel,
         "windows-x86_64": $nsis,
         "windows-x86_64-nsis": $nsis,
         "windows-x86_64-msi": $msi
