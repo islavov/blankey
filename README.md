@@ -32,7 +32,7 @@ They need `cargo install tauri-cli --version "^2"` and `cargo install cargo-abou
 
 | Platform | Script | Output |
 |---|---|---|
-| macOS (Apple Silicon) | `scripts/build_mac.sh` | `.dmg` |
+| macOS Apple Silicon, Intel | `scripts/build_mac.sh [aarch64\|x86_64]` (this Mac's by default) | `.dmg` per architecture |
 | Windows x86-64 | `scripts/build_windows.ps1` | NSIS `.exe` and `.msi` |
 | Debian 13 trixie, Ubuntu 26.04 | `scripts/build_deb.sh --install-deps` (on that release) | `.deb` per release |
 | Fedora, AlmaLinux 10 (RHEL 10) | `scripts/build_rpm.sh --install-deps` (on that release) | `.rpm` per release |
